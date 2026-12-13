@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2048 — Солнечная система</title>
+<style>
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: radial-gradient(120% 90% at 50% 0%, #1d2748 0%, #0c1122 55%, #070b16 100%);
+  background-attachment: fixed;
+  color: #e7eaf3;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 0 28px;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wrap { width: min(94vw, 460px); }
+
+header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+h1 { margin: 0; font-size: 30px; line-height: 1; letter-spacing: 1px; }
+h1 span {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: #fbbf24;
+  margin-top: 5px;
+}
+.sub { margin: 8px 0 0; font-size: 12.5px; color: #97a1b8; }
+
+.panel { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.boxes { display: flex; gap: 8px; }
+.score-box {
+  background: rgba(255,255,255,.06);
+  border: 1px solid rgba(255,255,255,.08);
+  border-radius: 10px;
+  padding: 5px 12px;
+  min-width: 74px;
+  text-align: center;
+}
+.score-box span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: #97a1b8; }
+.score-box b { font-size: 17px; }
+
+.btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 14px;
+  color: #e7eaf3;
+  background: #25304e;
+  border: 1px solid rgba(255,255,255,.14);
+  border-radius: 10px;
+  padding: 9px 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.btn.primary { background: #fbbf24; border-color: #fbbf24; color: #241600; }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid #fbbf24; outline-offset: 2px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 14px 0 12px; }
+.pill { font-size: 11px; font-weight: 600; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+.pill b { margin-right: 4px; }
+
+.board {
+  --gap: clamp(6px, 2.2vw, 10px);
+  --cell: calc((100% - 3 * var(--gap)) / 4);
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  background: rgba(255,255,255,.045);
+  border: 1px solid rgba(255,255,255,.07);
+  border-radius: 14px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.grid-bg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-template-rows: repeat(4, 1fr);
+  gap: var(--gap);
+}
+.cellbg { background: rgba(255,255,255,.05); border-radius: 10px; }
+
+.tile {
+  position: absolute;
+  z-index: 1;
+  width: var(--cell);
+  height: var(--cell);
+  left: calc(var(--c) * (var(--cell) + var(--gap)));
+  top: calc(var(--r) * (var(--cell) + var(--gap)));
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: left .12s ease-in-out, top .12s ease-in-out;
+}
+.tile.labeled { z-index: 4; }
+.tile .val { font-size: calc(var(--cell) * .34); font-weight: 800; line-height: 1; }
+.tile.len3 .val { font-size: calc(var(--cell) * .28); }
+.tile.len4 .val { font-size: calc(var(--cell) * .22); }
+
+.tile-label {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 3px);
+  transform: translateX(-50%);
+  font-size: max(11px, calc(var(--cell) * .135));
+  font-weight: 700;
+  white-space: nowrap;
+  color: rgba(255,255,255,.95);
+  text-shadow: 0 1px 4px rgba(0,0,0,.9);
+  pointer-events: none;
+  animation: label-life 1s ease forwards;
+}
+@keyframes label-life {
+  0% { opacity: 0; transform: translate(-50%, 4px); }
+  18% { opacity: 1; transform: translate(-50%, 0); }
+  72% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes spawn-pop { from { transform: scale(0); } to { transform: scale(1); } }
+.tile.spawn { animation: spawn-pop .16s ease-out; }
+@keyframes merge-pop { 0% { transform: scale(.4); } 55% { transform: scale(1.18); } 100% { transform: scale(1); } }
+.tile.merged { animation: merge-pop .18s ease-out; }
+
+.hint { margin: 12px 0 0; text-align: center; font-size: 12px; color: #8a92a6; }
+
+.fact-toast {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translate(-50%, -14px);
+  max-width: min(92vw, 430px);
+  background: rgba(15,21,38,.96);
+  border: 1px solid rgba(255,255,255,.15);
+  border-radius: 12px;
+  padding: 10px 16px;
+  text-align: center;
+  z-index: 80;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease, transform .25s ease;
+}
+.fact-toast.show { opacity: 1; transform: translate(-50%, 0); }
+.fact-title { font-size: 13.5px; font-weight: 800; color: #fbbf24; }
+.fact-text { font-size: 12.5px; color: #c6cdda; margin-top: 3px; }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4,7,16,.74);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .25s ease;
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay-card {
+  background: #151c31;
+  border: 1px solid rgba(255,255,255,.12);
+  border-radius: 16px;
+  padding: 26px 28px 24px;
+  max-width: min(88vw, 380px);
+  text-align: center;
+  transform: translateY(10px);
+  transition: transform .25s ease;
+}
+.overlay.show .overlay-card { transform: none; }
+.overlay-card h2 { margin: 0 0 8px; font-size: 22px; }
+.overlay-card p { margin: 4px 0; font-size: 14px; color: #b9c1d4; }
+.ov-score b { color: #fbbf24; }
+.ov-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>2048 <span>Солнечная система</span></h1>
+      <p class="sub">Сливайте одинаковые планеты — от Меркурия до чёрной дыры</p>
+    </div>
+    <div class="panel">
+      <div class="boxes">
+        <div class="score-box"><span>Очки</span><b id="score">0</b></div>
+        <div class="score-box"><span>Рекорд</span><b id="best">0</b></div>
+      </div>
+      <button id="new-game" class="btn primary" type="button">Новая игра</button>
+    </div>
+  </header>
+
+  <div class="legend" id="legend"></div>
+
+  <div class="board" id="board">
+    <div class="grid-bg" id="grid-bg"></div>
+  </div>
+
+  <p class="hint">Стрелки на клавиатуре · свайпы на сенсорном экране</p>
+</div>
+
+<div class="fact-toast" id="fact">
+  <div class="fact-title" id="fact-title"></div>
+  <div class="fact-text" id="fact-text"></div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-card">
+    <h2 id="ov-title"></h2>
+    <p id="ov-text"></p>
+    <p class="ov-score">Очки: <b id="ov-score">0</b></p>
+    <div class="ov-actions">
+      <button id="btn-continue" class="btn primary" type="button">Продолжить</button>
+      <button id="btn-restart" class="btn" type="button">Новая игра</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Точка расширения: содержимое CHAIN (значения, названия, подписи, факты, цвета) можно менять, логика от него не зависит.
+  const CHAIN = {
+    2:    { name: 'Меркурий',       tag: 'самая быстрая планета',     fact: 'Год на Меркурии длится всего 88 земных дней — это самая быстрая планета Солнечной системы.', bg: '#b9b2a6', fg: '#231f19' },
+    4:    { name: 'Марс',           tag: 'красная планета',           fact: 'На Марсе стоит Олимп — самый высокий вулкан Солнечной системы высотой около 21 километра.', bg: '#cd5f38', fg: '#ffeade' },
+    8:    { name: 'Венера',         tag: 'самая горячая планета',     fact: 'Венера горячее Меркурия: парниковый эффект разогревает её поверхность до 465 °C.', bg: '#e6c46a', fg: '#4a3607' },
+    16:   { name: 'Земля',          tag: 'наш дом',                   fact: 'Земля — пока единственный известный мир, где есть жизнь и жидкая вода на поверхности.', bg: '#3f8fd2', fg: '#eff7ff' },
+    32:   { name: 'Уран',           tag: 'гигант на боку',            fact: 'Уран вращается «лёжа на боку»: наклон его оси — почти 98 градусов.', bg: '#8fd4e6', fg: '#0a3a4a' },
+    64:   { name: 'Нептун',         tag: 'самые быстрые ветра',       fact: 'На Нептуне дуют самые быстрые ветра в Солнечной системе — до 2100 км/ч.', bg: '#4a5bd8', fg: '#eef0ff' },
+    128:  { name: 'Сатурн',         tag: 'владыка колец',             fact: 'Средняя плотность Сатурна меньше плотности воды: в достаточно большом океане он бы всплыл.', bg: '#d19c5f', fg: '#3a2810' },
+    256:  { name: 'Юпитер',         tag: 'крупнейшая планета',        fact: 'Юпитер так велик, что внутри него уместилось бы больше тысячи планет размером с Землю.', bg: '#dd8a4a', fg: '#3c1d06' },
+    512:  { name: 'Солнце',         tag: 'наша звезда',     win: true,  fact: 'Солнце — настоящая звезда: каждую секунду в его ядре 600 миллионов тонн водорода превращаются в гелий.', bg: '#ffc23a', fg: '#5a3a00', glow: '0 0 22px rgba(255,194,58,.75)' },
+    1024: { name: 'Красный гигант', tag: 'стареющая звезда',          fact: 'Красный гигант — поздняя стадия жизни звезды, когда она раздувается в сотни раз.', bg: '#e0483c', fg: '#ffeded', glow: '0 0 16px rgba(224,72,60,.6)' },
+    2048: { name: 'Чёрная дыра',    tag: 'финал всего',     final: true, fact: 'Чёрная дыра искривляет пространство так сильно, что даже свет не способен её покинуть.', bg: '#14111c', fg: '#d9caff', glow: '0 0 24px rgba(167,139,250,.85), inset 0 0 0 2px rgba(167,139,250,.5)' }
+  };
+  const FALLBACK = { name: '???', tag: '', fact: '', bg: '#3d4b66', fg: '#e7eaf3' };
+
+  const FACTS = Object.fromEntries(Object.entries(CHAIN).map(([v, e]) => [v, e.fact]));
+  const WIN_VALUE = Number(Object.keys(CHAIN).find((v) => CHAIN[v].win));
+  const FINAL_VALUE = Number(Object.keys(CHAIN).find((v) => CHAIN[v].final));
+
+  const SIZE = 4;
+  const ANIM_MS = 130;
+  const BEST_KEY = 'solar2048_best';
+
+  const boardEl = document.getElementById('board');
+  const gridBgEl = document.getElementById('grid-bg');
+  const scoreEl = document.getElementById('score');
+  const bestEl = document.getElementById('best');
+  const newGameBtn = document.getElementById('new-game');
+  const overlayEl = document.getElementById('overlay');
+  const ovTitleEl = document.getElementById('ov-title');
+  const ovTextEl = document.getElementById('ov-text');
+  const ovScoreEl = document.getElementById('ov-score');
+  const continueBtn = document.getElementById('btn-continue');
+  const restartBtn = document.getElementById('btn-restart');
+  const factEl = document.getElementById('fact');
+  const factTitleEl = document.getElementById('fact-title');
+  const factTextEl = document.getElementById('fact-text');
+  const legendEl = document.getElementById('legend');
+
+  let grid = [];
+  let score = 0;
+  let best = 0;
+  let over = false;
+  let won = false;
+  let finalReached = false;
+  let locked = false;
+  let overlayVisible = false;
+  let uid = 0;
+  let epoch = 0;
+  let factSeen = new Set();
+  const factQueue = [];
+  let factShowing = false;
+
+  function loadBest() {
+    try { return Number(localStorage.getItem(BEST_KEY)) || 0; } catch (err) { return 0; }
+  }
+  function saveBest() {
+    try { localStorage.setItem(BEST_KEY, String(best)); } catch (err) {}
+  }
+  function later(fn, ms) {
+    const e = epoch;
+    setTimeout(() => { if (e === epoch) fn(); }, ms);
+  }
+  function entryFor(value) {
+    return CHAIN[value] || FALLBACK;
+  }
+
+  function emptyCells() {
+    const cells = [];
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        if (!grid[r][c]) cells.push({ r, c });
+      }
+    }
+    return cells;
+  }
+
+  function createTileEl(tile, spawnAnim) {
+    const el = document.createElement('div');
+    el.className = 'tile' + (spawnAnim ? ' spawn' : '');
+    el.style.setProperty('--r', tile.r);
+    el.style.setProperty('--c', tile.c);
+    const val = document.createElement('span');
+    val.className = 'val';
+    el.appendChild(val);
+    boardEl.appendChild(el);
+    tile.el = el;
+    paintTile(tile);
+  }
+
+  function paintTile(tile) {
+    const e = entryFor(tile.value);
+    tile.el.style.background = e.bg;
+    tile.el.style.color = e.fg;
+    tile.el.style.boxShadow = e.glow || '0 1px 3px rgba(0,0,0,.35)';
+    tile.el.classList.toggle('len3', String(tile.value).length === 3);
+    tile.el.classList.toggle('len4', String(tile.value).length >= 4);
+    tile.el.querySelector('.val').textContent = tile.value;
+    tile.el.title = tile.value + ' — ' + e.name;
+  }
+
+  function showLabel(tile) {
+    const old = tile.el.querySelector('.tile-label');
+    if (old) old.remove();
+    const lab = document.createElement('div');
+    lab.className = 'tile-label';
+    lab.textContent = entryFor(tile.value).name;
+    tile.el.appendChild(lab);
+    tile.el.classList.add('labeled');
+    setTimeout(() => {
+      if (lab.isConnected) lab.remove();
+      if (!tile.el.querySelector('.tile-label')) tile.el.classList.remove('labeled');
+    }, 1050);
+  }
+
+  function popTile(tile, cls) {
+    tile.el.classList.remove('spawn', 'merged');
+    void tile.el.offsetWidth;
+    tile.el.classList.add(cls);
+  }
+
+  function spawnTile() {
+    const cells = emptyCells();
+    if (!cells.length) return;
+    const cell = cells[Math.floor(Math.random() * cells.length)];
+    const tile = {
+      id: ++uid,
+      value: Math.random() < 0.9 ? 2 : 4,
+      r: cell.r,
+      c: cell.c,
+      el: null,
+      mergedThisMove: false
+    };
+    grid[cell.r][cell.c] = tile;
+    createTileEl(tile, true);
+    showLabel(tile);
+  }
+
+  function farthest(r, c, dr, dc) {
+    let pr = r;
+    let pc = c;
+    for (;;) {
+      const nr = pr + dr;
+      const nc = pc + dc;
+      if (nr < 0 || nr >= SIZE || nc < 0 || nc >= SIZE || grid[nr][nc]) {
+        return { fr: pr, fc: pc, nr, nc };
+      }
+      pr = nr;
+      pc = nc;
+    }
+  }
+
+  function move(dr, dc) {
+    if (locked || overlayVisible || over || finalReached) return;
+    const rows = [0, 1, 2, 3];
+    const cols = [0, 1, 2, 3];
+    if (dr === 1) rows.reverse();
+    if (dc === 1) cols.reverse();
+    const consumed = [];
+    const upgraded = [];
+    let gained = 0;
+    let moved = false;
+    for (const row of grid) {
+      for (const t of row) {
+        if (t) t.mergedThisMove = false;
+      }
+    }
+    for (const r of rows) {
+      for (const c of cols) {
+        const tile = grid[r][c];
+        if (!tile) continue;
+        const f = farthest(r, c, dr, dc);
+        const next = f.nr >= 0 && f.nr < SIZE && f.nc >= 0 && f.nc < SIZE ? grid[f.nr][f.nc] : null;
+        if (next && next.value === tile.value && !next.mergedThisMove) {
+          grid[r][c] = null;
+          next.mergedThisMove = true;
+          next.value *= 2;
+          gained += next.value;
+          tile.r = f.nr;
+          tile.c = f.nc;
+          tile.el.style.setProperty('--r', tile.r);
+          tile.el.style.setProperty('--c', tile.c);
+          consumed.push(tile);
+          upgraded.push(next);
+          moved = true;
+        } else if (f.fr !== r || f.fc !== c) {
+          grid[r][c] = null;
+          grid[f.fr][f.fc] = tile;
+          tile.r = f.fr;
+          tile.c = f.fc;
+          tile.el.style.setProperty('--r', tile.r);
+          tile.el.style.setProperty('--c', tile.c);
+          moved = true;
+        }
+      }
+    }
+    if (!moved) return;
+    locked = true;
+    if (gained) {
+      score += gained;
+      if (score > best) {
+        best = score;
+        saveBest();
+      }
+      updateHud();
+    }
+    later(() => {
+      for (const t of consumed) t.el.remove();
+      for (const t of upgraded) {
+        paintTile(t);
+        popTile(t, 'merged');
+        showLabel(t);
+        if (!factSeen.has(t.value)) {
+          factSeen.add(t.value);
+          queueFact(t.value);
+        }
+      }
+      spawnTile();
+      onMoveEnd();
+      locked = false;
+    }, ANIM_MS);
+  }
+
+  function onMoveEnd() {
+    // Точка расширения: сюда позже вставим «гравитационный всплеск».
+    if (hasTile(FINAL_VALUE)) {
+      finalReached = true;
+      later(() => showOverlay('final'), 300);
+      return;
+    }
+    if (!won && hasTile(WIN_VALUE)) {
+      won = true;
+      later(() => showOverlay('win'), 300);
+      return;
+    }
+    if (!movesAvailable()) {
+      over = true;
+      later(() => showOverlay('lose'), 300);
+    }
+  }
+
+  function hasTile(value) {
+    for (const row of grid) {
+      for (const t of row) {
+        if (t && t.value === value) return true;
+      }
+    }
+    return false;
+  }
+
+  function movesAvailable() {
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const t = grid[r][c];
+        if (!t) return true;
+        if (c + 1 < SIZE && grid[r][c + 1] && grid[r][c + 1].value === t.value) return true;
+        if (r + 1 < SIZE && grid[r + 1][c] && grid[r + 1][c].value === t.value) return true;
+      }
+    }
+    return false;
+  }
+
+  function showOverlay(kind) {
+    const cfg = kind === 'win'
+      ? { title: 'Вы создали звезду!', text: 'Солнце — ' + WIN_VALUE + '. Впереди Красный гигант и Чёрная дыра.', cont: true }
+      : kind === 'final'
+        ? { title: 'Вы создали чёрную дыру!', text: 'Финальная плитка — ' + FINAL_VALUE + '. Свету её уже не покинуть.', cont: false }
+        : { title: 'Игра окончена', text: 'Свободных ходов больше нет.', cont: false };
+    ovTitleEl.textContent = cfg.title;
+    ovTextEl.textContent = cfg.text;
+    ovScoreEl.textContent = String(score);
+    continueBtn.hidden = !cfg.cont;
+    overlayVisible = true;
+    overlayEl.classList.add('show');
+  }
+
+  function hideOverlay() {
+    overlayVisible = false;
+    overlayEl.classList.remove('show');
+  }
+
+  function queueFact(value) {
+    const fact = FACTS[value];
+    const e = CHAIN[value];
+    if (!e || !fact) return;
+    factQueue.push({ e, fact });
+    if (!factShowing) showNextFact();
+  }
+
+  function showNextFact() {
+    const item = factQueue.shift();
+    if (!item) {
+      factShowing = false;
+      return;
+    }
+    factShowing = true;
+    factTitleEl.textContent = item.e.name + ' · ' + item.e.tag;
+    factTextEl.textContent = item.fact;
+    factEl.classList.add('show');
+    setTimeout(() => {
+      factEl.classList.remove('show');
+      setTimeout(showNextFact, 320);
+    }, 3000);
+  }
+
+  function updateHud() {
+    scoreEl.textContent = String(score);
+    bestEl.textContent = String(best);
+  }
+
+  function resetBoard() {
+    epoch++;
+    grid = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+    for (const el of boardEl.querySelectorAll('.tile')) el.remove();
+    score = 0;
+    over = false;
+    won = false;
+    finalReached = false;
+    locked = false;
+    factSeen = new Set();
+    factQueue.length = 0;
+    hideOverlay();
+    updateHud();
+  }
+
+  function load(values) {
+    resetBoard();
+    for (let r = 0; r < SIZE; r++) {
+      for (let c = 0; c < SIZE; c++) {
+        const v = values && values[r] ? values[r][c] : 0;
+        if (!v) continue;
+        const tile = { id: ++uid, value: v, r, c, el: null, mergedThisMove: false };
+        grid[r][c] = tile;
+        createTileEl(tile, false);
+      }
+    }
+  }
+
+  function newGame() {
+    resetBoard();
+    spawnTile();
+    spawnTile();
+  }
+
+  function buildLegend() {
+    for (const key of Object.keys(CHAIN)) {
+      const e = CHAIN[key];
+      const pill = document.createElement('span');
+      pill.className = 'pill';
+      pill.style.background = e.bg;
+      pill.style.color = e.fg;
+      pill.title = e.tag;
+      const b = document.createElement('b');
+      b.textContent = key;
+      pill.appendChild(b);
+      pill.appendChild(document.createTextNode(e.name));
+      legendEl.appendChild(pill);
+    }
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    const dirs = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] };
+    const d = dirs[ev.key];
+    if (!d) return;
+    ev.preventDefault();
+    move(d[0], d[1]);
+  });
+
+  let touchStart = null;
+  boardEl.addEventListener('touchstart', (ev) => {
+    touchStart = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+  }, { passive: true });
+  boardEl.addEventListener('touchmove', (ev) => ev.preventDefault(), { passive: false });
+  boardEl.addEventListener('touchend', (ev) => {
+    if (!touchStart) return;
+    const dx = ev.changedTouches[0].clientX - touchStart.x;
+    const dy = ev.changedTouches[0].clientY - touchStart.y;
+    touchStart = null;
+    const ax = Math.abs(dx);
+    const ay = Math.abs(dy);
+    if (Math.max(ax, ay) < 24) return;
+    if (ax > ay) move(0, dx > 0 ? 1 : -1);
+    else move(dy > 0 ? 1 : -1, 0);
+  });
+
+  newGameBtn.addEventListener('click', () => { newGameBtn.blur(); newGame(); });
+  restartBtn.addEventListener('click', () => { restartBtn.blur(); newGame(); });
+  continueBtn.addEventListener('click', () => { continueBtn.blur(); hideOverlay(); });
+
+  window.__solar2048 = {
+    newGame,
+    load,
+    move,
+    snapshot() {
+      return {
+        grid: grid.map((row) => row.map((t) => (t ? t.value : 0))),
+        tiles: grid.flat().filter(Boolean).length,
+        score,
+        best,
+        over,
+        won,
+        finalReached,
+        locked
+      };
+    }
+  };
+
+  for (let i = 0; i < SIZE * SIZE; i++) {
+    const cell = document.createElement('div');
+    cell.className = 'cellbg';
+    gridBgEl.appendChild(cell);
+  }
+  best = loadBest();
+  buildLegend();
+  newGame();
+})();
+</script>
+</body>
+</html>
